@@ -34,10 +34,13 @@
       this.accentColor = config.accentColor;
       this.radius = 28;
 
-      this.state = "patrol"; // "patrol" | "attack" | "damage"
+      this.state = "patrol"; // "patrol" | "chase" | "attack" | "damage"
       this.animTime = Math.random() * 10;
       this.stateTimer = 0;
-      this.attackCooldown = 1.5 + Math.random() * 1.5;
+      this.attackCooldown = 1.2 + Math.random() * 1.2;
+      this.detectionRange = config.detectionRange || 420;
+      this.preferredRange = config.preferredRange || 190;
+      this.fireRate = config.fireRate || 2.2;
       this.destroyed = false;
     }
 
@@ -51,6 +54,19 @@
         return true;
       }
       return false;
+    }
+
+    findTarget(squad) {
+      let best = null;
+      let minDist = this.detectionRange;
+      for (const ally of squad) {
+        const d = Math.hypot(ally.x - this.x, ally.y - this.y);
+        if (d < minDist) {
+          minDist = d;
+          best = ally;
+        }
+      }
+      return best ? { target: best, dist: minDist } : null;
     }
 
     update(dt, squad, bounds, projectiles = []) {
@@ -68,8 +84,37 @@
         this.attackCooldown -= dt;
       }
 
-      // Patrol movement
-      if (this.state === "patrol") {
+      const detected = this.state !== "damage" ? this.findTarget(squad) : null;
+
+      if (detected) {
+        const { target, dist } = detected;
+        const dx = target.x - this.x;
+        const dy = target.y - this.y;
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        this.facing = dx < 0 ? -1 : 1;
+
+        if (dist > this.preferredRange) {
+          // Chase target
+          this.state = "chase";
+          this.x += nx * this.speed * dt;
+          this.y += ny * this.speed * dt;
+        } else if (this.type === "SCOUT" && dist < this.preferredRange * 0.75) {
+          // Scout strafes/backs off to maintain skirmish distance
+          this.state = "chase";
+          this.x -= nx * this.speed * 0.6 * dt;
+          this.y += nx * this.speed * 0.5 * dt;
+        }
+
+        // Fire projectile when cooldown is ready
+        if (this.attackCooldown <= 0 && dist <= this.preferredRange + 110) {
+          this.state = "attack";
+          this.stateTimer = 0.35;
+          this.attackCooldown = this.fireRate;
+          this.fireAt(target, projectiles);
+        }
+      } else if (this.state === "patrol") {
+        // Patrol movement
         this.x += this.patrolDir * this.speed * dt;
         this.facing = this.patrolDir;
 
@@ -80,38 +125,28 @@
         }
       }
 
-      // Attack nearest squad robot with projectile if in range
-      if (this.attackCooldown <= 0 && squad.length > 0) {
-        let nearest = null;
-        let minDist = 340;
-        for (const ally of squad) {
-          const d = Math.hypot(ally.x - this.x, ally.y - this.y);
-          if (d < minDist) {
-            minDist = d;
-            nearest = ally;
-          }
-        }
-        if (nearest) {
-          this.state = "attack";
-          this.stateTimer = 0.4;
-          this.attackCooldown = 2.2;
-          const dx = nearest.x - this.x;
-          const dy = nearest.y - this.y;
-          const dist = Math.hypot(dx, dy) || 1;
-          this.facing = dx < 0 ? -1 : 1;
+      // Clamp enemy inside arena bounds
+      this.x = Math.min(Math.max(this.x, 40), Math.max(40, bounds.width - 40));
+      this.y = Math.min(Math.max(this.y, 80), Math.max(80, bounds.height - 90));
+    }
 
-          projectiles.push({
-            x: this.x + this.facing * 20,
-            y: this.y,
-            vx: (dx / dist) * 260,
-            vy: (dy / dist) * 260,
-            radius: 6,
-            damage: this.attack,
-            owner: "enemy",
-            color: this.accentColor,
-          });
-        }
-      }
+    fireAt(target, projectiles) {
+      const dx = target.x - this.x;
+      const dy = target.y - this.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const projSpeed = this.type === "SCOUT" ? 310 : this.type === "HEAVY" ? 220 : 260;
+      const projRadius = this.type === "HEAVY" ? 9 : 6;
+
+      projectiles.push({
+        x: this.x + this.facing * 20,
+        y: this.y,
+        vx: (dx / dist) * projSpeed,
+        vy: (dy / dist) * projSpeed,
+        radius: projRadius,
+        damage: this.attack,
+        owner: "enemy",
+        color: this.accentColor,
+      });
     }
 
     getAnimOffsets() {
@@ -120,7 +155,7 @@
       let tilt = 0;
       let isHit = false;
 
-      if (this.state === "patrol") {
+      if (this.state === "patrol" || this.state === "chase") {
         offsetY = Math.abs(Math.sin(this.animTime * 8)) * -4;
         tilt = Math.sin(this.animTime * 8) * 0.05;
       } else if (this.state === "attack") {
@@ -187,6 +222,9 @@
         maxHp: 65,
         speed: 165,
         attack: 12,
+        detectionRange: 460,
+        preferredRange: 210,
+        fireRate: 1.5,
         color: "#2b1d0e",
         accentColor: "#ff9f1c",
         patrolRange: 140,
@@ -226,6 +264,9 @@
         maxHp: 110,
         speed: 105,
         attack: 20,
+        detectionRange: 400,
+        preferredRange: 155,
+        fireRate: 2.0,
         color: "#2e0f18",
         accentColor: "#ff2a55",
         patrolRange: 100,
@@ -260,6 +301,9 @@
         maxHp: 180,
         speed: 65,
         attack: 28,
+        detectionRange: 440,
+        preferredRange: 280,
+        fireRate: 2.8,
         color: "#240e2e",
         accentColor: "#b5179e",
         patrolRange: 75,

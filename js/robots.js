@@ -33,6 +33,7 @@
       this.attack = config.attack;
       this.defense = config.defense;
       this.speed = config.speed;
+      this.ability = config.ability || "Standard Protocol";
 
       // Visuals
       this.color = config.color;
@@ -126,9 +127,14 @@
     /**
      * Draw robot body (overridden by subclasses) + shared HUD/HP bar.
      * @param {CanvasRenderingContext2D} ctx
+     * @param {boolean} [isSelected=false]
      */
-    draw(ctx) {
+    draw(ctx, isSelected = false) {
       const { offsetX, offsetY, tilt, isHit } = this.getAnimOffsets();
+
+      if (isSelected) {
+        this.drawSelectionHighlight(ctx);
+      }
 
       ctx.save();
       ctx.translate(this.x + offsetX, this.y + offsetY);
@@ -136,13 +142,45 @@
 
       // Glow aura
       ctx.shadowColor = isHit ? "#ff3b3b" : this.accentColor;
-      ctx.shadowBlur = isHit ? 26 : 16;
+      ctx.shadowBlur = isHit ? 26 : isSelected ? 24 : 16;
 
       this.drawChassis(ctx, isHit);
       ctx.restore();
 
       // Draw HP bar & role label above robot
       this.drawStatusHud(ctx);
+    }
+
+    drawSelectionHighlight(ctx) {
+      const pulse = 1 + Math.sin(this.animTime * 5) * 0.06;
+      const rx = 46 * pulse;
+      const ry = 14 * pulse;
+
+      ctx.save();
+      ctx.strokeStyle = this.accentColor;
+      ctx.shadowColor = this.accentColor;
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 2.5;
+
+      // Glowing ground ring
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 40, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Corner brackets
+      const b = 52;
+      const len = 10;
+      ctx.beginPath();
+      // Top-left
+      ctx.moveTo(this.x - b, this.y - b + len);
+      ctx.lineTo(this.x - b, this.y - b);
+      ctx.lineTo(this.x - b + len, this.y - b);
+      // Top-right
+      ctx.moveTo(this.x + b - len, this.y - b);
+      ctx.lineTo(this.x + b, this.y - b);
+      ctx.lineTo(this.x + b, this.y - b + len);
+      ctx.stroke();
+      ctx.restore();
     }
 
     /**
@@ -197,6 +235,7 @@
         attack: 34,
         defense: 12,
         speed: 180,
+        ability: "Plasma Overdrive — High-damage twin laser burst",
         color: "#2b1224",
         accentColor: "#ff2a85",
       });
@@ -252,6 +291,7 @@
         attack: 18,
         defense: 32,
         speed: 110,
+        ability: "Aegis Barrier — Projects an energy shield wall",
         color: "#0e2238",
         accentColor: "#00f0ff",
       });
@@ -297,6 +337,7 @@
         attack: 16,
         defense: 18,
         speed: 200,
+        ability: "Nano-Repair Pulse — Restores squad hull integrity",
         color: "#0d2b26",
         accentColor: "#00ff9d",
       });

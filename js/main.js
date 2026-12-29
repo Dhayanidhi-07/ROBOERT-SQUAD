@@ -21,6 +21,10 @@
   const btnCloseLevels = document.getElementById("btnCloseLevels");
   const btnBackToMenu = document.getElementById("btnBackToMenu");
   const squadControls = document.getElementById("squadControls");
+  const robotInfoPanel = document.getElementById("robotInfoPanel");
+  const robotInfoName = document.getElementById("robotInfoName");
+  const robotInfoHp = document.getElementById("robotInfoHp");
+  const robotInfoAbility = document.getElementById("robotInfoAbility");
 
   const LEVELS = [
     { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
@@ -32,6 +36,7 @@
   const state = {
     screen: "menu", // "menu" | "levels" | "playing"
     selectedLevelIndex: 0,
+    selectedRobotIndex: 0,
     width: 0,
     height: 0,
     dpr: 1,
@@ -77,6 +82,22 @@
     levelMenu.classList.toggle("hidden", screen !== "levels");
     hud.classList.toggle("hidden", screen !== "playing");
     squadControls.classList.toggle("hidden", screen !== "playing");
+    robotInfoPanel.classList.toggle("hidden", screen !== "playing");
+  }
+
+  function updateRobotInfo() {
+    const robot = squad[state.selectedRobotIndex];
+    if (!robot) return;
+    robotInfoName.textContent = `[${robot.role}] ${robot.name}`;
+    robotInfoName.style.color = robot.accentColor;
+    robotInfoHp.textContent = `HP: ${robot.hp} / ${robot.maxHp}`;
+    robotInfoAbility.textContent = robot.ability;
+  }
+
+  function selectRobot(index) {
+    if (index < 0 || index >= squad.length) return;
+    state.selectedRobotIndex = index;
+    updateRobotInfo();
   }
 
   function selectLevel(index) {
@@ -193,7 +214,7 @@
     ctx.fill();
 
     if (state.screen === "playing") {
-      squad.forEach((robot) => robot.draw(ctx));
+      squad.forEach((robot, index) => robot.draw(ctx, index === state.selectedRobotIndex));
     }
   }
 
@@ -230,19 +251,48 @@
     const btn = e.target.closest("[data-anim]");
     if (!btn) return;
     const anim = btn.dataset.anim;
-    squad.forEach((robot) => {
-      if (anim === "damage") {
-        robot.takeDamage(28);
-      } else if (anim === "attacking") {
-        robot.setState("attacking", 0.55);
-      } else {
-        robot.setState(anim);
+    const robot = squad[state.selectedRobotIndex];
+    if (!robot) return;
+
+    if (anim === "damage") {
+      robot.takeDamage(28);
+      updateRobotInfo();
+    } else if (anim === "attacking") {
+      robot.setState("attacking", 0.55);
+    } else {
+      robot.setState(anim);
+    }
+  });
+
+  // Click on canvas to select a robot
+  canvas.addEventListener("click", (e) => {
+    if (state.screen !== "playing") return;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+
+    squad.forEach((robot, index) => {
+      const dx = clickX - robot.x;
+      const dy = clickY - robot.y;
+      if (Math.hypot(dx, dy) <= 55) {
+        selectRobot(index);
       }
     });
   });
 
+  // Keyboard shortcuts for robot selection (1, 2, 3, ArrowLeft, ArrowRight)
+  window.addEventListener("keydown", (e) => {
+    if (state.screen !== "playing") return;
+    if (e.key === "1") selectRobot(0);
+    else if (e.key === "2") selectRobot(1);
+    else if (e.key === "3") selectRobot(2);
+    else if (e.key === "ArrowLeft") selectRobot((state.selectedRobotIndex + squad.length - 1) % squad.length);
+    else if (e.key === "ArrowRight") selectRobot((state.selectedRobotIndex + 1) % squad.length);
+  });
+
   // Initialize
   selectLevel(0);
+  selectRobot(0);
   resizeCanvas();
   setScreen("menu");
   window.requestAnimationFrame(gameLoop);

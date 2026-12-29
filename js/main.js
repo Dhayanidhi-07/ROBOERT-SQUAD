@@ -58,6 +58,23 @@
     new SupportRobot(0, 0),
   ];
 
+  const input = {
+    keys: new Set(),
+  };
+
+  /** @type {Array<{ x: number, y: number, w: number, h: number }>} */
+  let obstacles = [];
+
+  function layoutObstacles() {
+    const w = state.width;
+    const h = state.height;
+    obstacles = [
+      { x: w * 0.22 - 35, y: h * 0.32 - 22, w: 70, h: 44 },
+      { x: w * 0.78 - 35, y: h * 0.32 - 22, w: 70, h: 44 },
+      { x: w * 0.5 - 45, y: h * 0.74 - 20, w: 90, h: 40 },
+    ];
+  }
+
   function layoutSquad() {
     const cy = state.height * 0.54;
     const spacing = Math.min(220, state.width * 0.28);
@@ -150,6 +167,7 @@
     const { entity } = state;
     entity.x = Math.min(Math.max(entity.x, entity.radius), Math.max(entity.radius, state.width - entity.radius));
     entity.y = Math.min(Math.max(entity.y, entity.radius), Math.max(entity.radius, state.height - entity.radius));
+    layoutObstacles();
     layoutSquad();
   }
 
@@ -174,7 +192,14 @@
       entity.vy *= -1;
     }
 
-    squad.forEach((robot) => robot.update(dt, { width, height }));
+    squad.forEach((robot, index) => {
+      robot.update(
+        dt,
+        { width, height },
+        obstacles,
+        state.screen === "playing" && index === state.selectedRobotIndex ? input : null
+      );
+    });
   }
 
   function render() {
@@ -214,6 +239,31 @@
     ctx.fill();
 
     if (state.screen === "playing") {
+      // Draw arena obstacles
+      obstacles.forEach((obs) => {
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 25, 48, 0.9)";
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.55)";
+        ctx.shadowColor = "rgba(0, 240, 255, 0.35)";
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 2;
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.restore();
+      });
+
+      // Draw click-to-move target marker for selected robot
+      const selected = squad[state.selectedRobotIndex];
+      if (selected && selected.targetPos) {
+        ctx.save();
+        ctx.strokeStyle = selected.accentColor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(selected.targetPos.x, selected.targetPos.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       squad.forEach((robot, index) => robot.draw(ctx, index === state.selectedRobotIndex));
     }
   }
@@ -264,30 +314,46 @@
     }
   });
 
-  // Click on canvas to select a robot
+  // Click on canvas to select a robot, or move the selected robot
   canvas.addEventListener("click", (e) => {
     if (state.screen !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;
 
+    let clickedRobotIndex = -1;
     squad.forEach((robot, index) => {
       const dx = clickX - robot.x;
       const dy = clickY - robot.y;
-      if (Math.hypot(dx, dy) <= 55) {
-        selectRobot(index);
+      if (Math.hypot(dx, dy) <= 50) {
+        clickedRobotIndex = index;
       }
     });
+
+    if (clickedRobotIndex !== -1) {
+      selectRobot(clickedRobotIndex);
+    } else {
+      const selected = squad[state.selectedRobotIndex];
+      if (selected) {
+        selected.targetPos = { x: clickX, y: clickY };
+      }
+    }
   });
 
-  // Keyboard shortcuts for robot selection (1, 2, 3, ArrowLeft, ArrowRight)
+  // Keyboard shortcuts for robot selection (1, 2, 3) and movement (WASD / Arrow keys)
   window.addEventListener("keydown", (e) => {
     if (state.screen !== "playing") return;
-    if (e.key === "1") selectRobot(0);
-    else if (e.key === "2") selectRobot(1);
-    else if (e.key === "3") selectRobot(2);
-    else if (e.key === "ArrowLeft") selectRobot((state.selectedRobotIndex + squad.length - 1) % squad.length);
-    else if (e.key === "ArrowRight") selectRobot((state.selectedRobotIndex + 1) % squad.length);
+    const key = e.key.toLowerCase();
+    if (key === "1") selectRobot(0);
+    else if (key === "2") selectRobot(1);
+    else if (key === "3") selectRobot(2);
+    else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+      input.keys.add(key);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    input.keys.delete(e.key.toLowerCase());
   });
 
   // Initialize

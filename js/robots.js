@@ -39,11 +39,14 @@
       this.color = config.color;
       this.accentColor = config.accentColor;
 
-      // Animation state
+      // Animation & movement state
       this.state = "idle";
       this.animTime = 0;
       this.stateTimer = 0;
       this.walkDir = 1;
+      this.facing = 1; // 1 = right, -1 = left
+      this.radius = 34;
+      this.targetPos = null;
     }
 
     /**
@@ -73,11 +76,13 @@
     }
 
     /**
-     * Update animation timers and movement.
+     * Update animation timers, keyboard/mouse movement, and collisions.
      * @param {number} dt
      * @param {{ width: number, height: number }} bounds
+     * @param {Array<{ x: number, y: number, w: number, h: number }>} [obstacles=[]]
+     * @param {{ keys: Set<string> } | null} [input=null]
      */
-    update(dt, bounds) {
+    update(dt, bounds, obstacles = [], input = null) {
       this.animTime += dt;
 
       if (this.stateTimer > 0) {
@@ -87,15 +92,77 @@
         }
       }
 
-      if (this.state === "walking") {
-        this.x += this.walkDir * this.speed * 0.45 * dt;
-        const maxOffset = Math.min(90, bounds.width * 0.14);
-        if (this.x > this.homeX + maxOffset) {
-          this.x = this.homeX + maxOffset;
-          this.walkDir = -1;
-        } else if (this.x < this.homeX - maxOffset) {
-          this.x = this.homeX - maxOffset;
-          this.walkDir = 1;
+      let moveX = 0;
+      let moveY = 0;
+
+      if (input && this.state !== "damage" && this.state !== "attacking") {
+        const { keys } = input;
+        if (keys.has("w") || keys.has("arrowup")) moveY -= 1;
+        if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
+        if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
+        if (keys.has("d") || keys.has("arrowright")) moveX += 1;
+
+        if (moveX !== 0 || moveY !== 0) {
+          this.targetPos = null; // Keyboard overrides mouse target
+          const len = Math.hypot(moveX, moveY);
+          moveX /= len;
+          moveY /= len;
+        } else if (this.targetPos) {
+          const dx = this.targetPos.x - this.x;
+          const dy = this.targetPos.y - this.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 6) {
+            moveX = dx / dist;
+            moveY = dy / dist;
+          } else {
+            this.targetPos = null;
+          }
+        }
+
+        if (moveX !== 0 || moveY !== 0) {
+          this.x += moveX * this.speed * dt;
+          this.y += moveY * this.speed * dt;
+          if (Math.abs(moveX) > 0.05) {
+            this.facing = moveX < 0 ? -1 : 1;
+          }
+          if (this.state !== "walking") {
+            this.state = "walking";
+          }
+        } else if (this.state === "walking") {
+          this.state = "idle";
+        }
+      }
+
+      this.clampToBounds(bounds);
+      this.resolveObstacles(obstacles);
+      this.clampToBounds(bounds);
+    }
+
+    clampToBounds(bounds) {
+      const padX = this.radius + 8;
+      const padTop = 80;
+      const padBottom = 85;
+      this.x = Math.min(Math.max(this.x, padX), Math.max(padX, bounds.width - padX));
+      this.y = Math.min(Math.max(this.y, padTop), Math.max(padTop, bounds.height - padBottom));
+    }
+
+    resolveObstacles(obstacles) {
+      for (const obs of obstacles) {
+        const closestX = Math.max(obs.x, Math.min(this.x, obs.x + obs.w));
+        const closestY = Math.max(obs.y, Math.min(this.y, obs.y + obs.h));
+        const dx = this.x - closestX;
+        const dy = this.y - closestY;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < this.radius * this.radius) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const overlap = this.radius - dist;
+            this.x += (dx / dist) * overlap;
+            this.y += (dy / dist) * overlap;
+          } else {
+            this.y = obs.y - this.radius;
+          }
         }
       }
     }
@@ -138,7 +205,8 @@
 
       ctx.save();
       ctx.translate(this.x + offsetX, this.y + offsetY);
-      ctx.rotate(tilt);
+      ctx.rotate(tilt * this.facing);
+      ctx.scale(this.facing, 1);
 
       // Glow aura
       ctx.shadowColor = isHit ? "#ff3b3b" : this.accentColor;

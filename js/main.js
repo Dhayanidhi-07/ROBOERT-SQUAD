@@ -29,8 +29,11 @@
   const abilityStatusText = document.getElementById("abilityStatusText");
   const abilityCooldownBar = document.getElementById("abilityCooldownBar");
   const btnUseAbility = document.getElementById("btnUseAbility");
+  const tutorialPanel = document.getElementById("tutorialPanel");
+  const tutorialList = document.getElementById("tutorialList");
 
   const LEVELS = [
+    { id: 0, code: "00", name: "TRAINING GROUND", difficulty: "TUTORIAL", speed: 180, color: "#00ff9d" },
     { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
     { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd" },
     { id: 3, code: "03", name: "VOID REACTOR", difficulty: "HARD", speed: 360, color: "#ff2a85" },
@@ -73,9 +76,37 @@
   /** @type {Array<Object>} */
   let enemies = [];
 
+  const tutorialState = {
+    select: false,
+    move: false,
+    ability: false,
+    defeat: false,
+  };
+
+  function completeTutorialStep(step) {
+    if (getCurrentLevel().difficulty !== "TUTORIAL" || tutorialState[step]) return;
+    tutorialState[step] = true;
+    const item = tutorialList.querySelector(`[data-step="${step}"]`);
+    if (item) item.classList.add("is-done");
+  }
+
   function spawnEnemies() {
     const w = state.width || 800;
     const h = state.height || 600;
+    if (getCurrentLevel().difficulty === "TUTORIAL") {
+      // Low-hazard training drones
+      const d1 = new ScoutDrone(w * 0.35, h * 0.24);
+      const d2 = new ScoutDrone(w * 0.65, h * 0.24);
+      [d1, d2].forEach((d) => {
+        d.name = "TRAINING DRONE";
+        d.attack = 4;
+        d.fireRate = 3.5;
+        d.maxHp = 45;
+        d.hp = 45;
+      });
+      enemies = [d1, d2];
+      return;
+    }
     enemies = [
       new ScoutDrone(w * 0.28, h * 0.22),
       new AssaultMech(w * 0.55, h * 0.26),
@@ -195,6 +226,10 @@
     hud.classList.toggle("hidden", screen !== "playing");
     squadControls.classList.toggle("hidden", screen !== "playing");
     robotInfoPanel.classList.toggle("hidden", screen !== "playing");
+    tutorialPanel.classList.toggle(
+      "hidden",
+      screen !== "playing" || getCurrentLevel().difficulty !== "TUTORIAL"
+    );
   }
 
   function updateRobotInfo() {
@@ -224,6 +259,7 @@
   function selectRobot(index) {
     if (index < 0 || index >= squad.length) return;
     state.selectedRobotIndex = index;
+    completeTutorialStep("select");
     updateRobotInfo();
   }
 
@@ -323,6 +359,9 @@
     });
 
     if (state.screen === "playing") {
+      if (input.keys.size > 0 || squad.some((r) => r.targetPos !== null)) {
+        completeTutorialStep("move");
+      }
       resolveSquadCollisions();
       enemies.forEach((enemy) => enemy.update(dt, squad, { width, height }, projectiles));
 
@@ -353,6 +392,7 @@
               const destroyed = enemy.takeDamage(proj.damage);
               effects.push({ type: "pulse", x: proj.x, y: proj.y, color: proj.color, maxRadius: 18, life: 0.22, maxLife: 0.22 });
               if (destroyed) {
+                completeTutorialStep("defeat");
                 spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
               }
               hitTarget = true;
@@ -621,6 +661,7 @@
   function triggerSelectedAbility() {
     const robot = squad[state.selectedRobotIndex];
     if (robot && robot.useAbility(squad, effects)) {
+      completeTutorialStep("ability");
       if (robot.role === "ATTACKER") {
         enemies.forEach((enemy) => {
           const dx = enemy.x - robot.x;
@@ -628,6 +669,7 @@
           if (dx * robot.facing > 0 && Math.abs(dx) <= 300 && dy <= 48) {
             const destroyed = enemy.takeDamage(Math.round(robot.attack * 1.5));
             if (destroyed) {
+              completeTutorialStep("defeat");
               spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
             }
           }

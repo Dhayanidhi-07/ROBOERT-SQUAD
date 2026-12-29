@@ -1,36 +1,98 @@
 (() => {
   "use strict";
 
-  /** @type {HTMLCanvasElement | null} */
   const canvas = document.getElementById("gameCanvas");
-  if (!canvas) {
-    throw new Error("Could not find #gameCanvas element.");
+  const ctx = canvas ? canvas.getContext("2d") : null;
+  if (!canvas || !ctx) {
+    throw new Error("Failed to initialize #gameCanvas 2D context.");
   }
 
-  /** @type {CanvasRenderingContext2D | null} */
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Could not initialize 2D rendering context.");
-  }
+  // UI Elements
+  const mainMenu = document.getElementById("mainMenu");
+  const levelMenu = document.getElementById("levelMenu");
+  const hud = document.getElementById("hud");
+  const hudLevelName = document.getElementById("hudLevelName");
+  const hudFps = document.getElementById("hudFps");
+  const selectedLevelLabel = document.getElementById("selectedLevelLabel");
+  const levelGrid = document.getElementById("levelGrid");
+
+  const btnPlay = document.getElementById("btnPlay");
+  const btnLevels = document.getElementById("btnLevels");
+  const btnCloseLevels = document.getElementById("btnCloseLevels");
+  const btnBackToMenu = document.getElementById("btnBackToMenu");
+
+  const LEVELS = [
+    { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
+    { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd" },
+    { id: 3, code: "03", name: "VOID REACTOR", difficulty: "HARD", speed: 360, color: "#ff2a85" },
+    { id: 4, code: "04", name: "HYPERION GATE", difficulty: "EXTREME", speed: 440, color: "#00ff9d" },
+  ];
 
   const state = {
+    screen: "menu", // "menu" | "levels" | "playing"
+    selectedLevelIndex: 0,
     width: 0,
     height: 0,
     dpr: 1,
     lastTime: 0,
     fps: 0,
     entity: {
-      x: 120,
-      y: 120,
+      x: 150,
+      y: 150,
       vx: 220,
       vy: 170,
-      radius: 28,
+      radius: 26,
     },
   };
 
-  /**
-   * Resize the canvas to match its CSS display size and devicePixelRatio.
-   */
+  function getCurrentLevel() {
+    return LEVELS[state.selectedLevelIndex];
+  }
+
+  function setScreen(screen) {
+    state.screen = screen;
+    mainMenu.classList.toggle("hidden", screen !== "menu");
+    levelMenu.classList.toggle("hidden", screen !== "levels");
+    hud.classList.toggle("hidden", screen !== "playing");
+  }
+
+  function selectLevel(index) {
+    state.selectedLevelIndex = index;
+    const level = getCurrentLevel();
+    const label = `${level.code} // ${level.name}`;
+
+    selectedLevelLabel.textContent = label;
+    hudLevelName.textContent = label;
+
+    // Apply level speed while preserving direction
+    const dirX = Math.sign(state.entity.vx) || 1;
+    const dirY = Math.sign(state.entity.vy) || 1;
+    state.entity.vx = dirX * level.speed;
+    state.entity.vy = dirY * (level.speed * 0.78);
+
+    renderLevelCards();
+  }
+
+  function renderLevelCards() {
+    levelGrid.innerHTML = "";
+    LEVELS.forEach((level, index) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "level-card" + (index === state.selectedLevelIndex ? " is-selected" : "");
+      card.setAttribute("role", "listitem");
+      card.innerHTML = `
+        <span class="level-card__num">SECTOR ${level.code}</span>
+        <span class="level-card__name">${level.name}</span>
+        <span class="level-card__meta">THREAT: ${level.difficulty}</span>
+      `;
+      card.addEventListener("click", () => {
+        selectLevel(index);
+        setScreen("playing");
+      });
+      levelGrid.appendChild(card);
+    });
+  }
+
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
     state.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -39,22 +101,15 @@
 
     canvas.width = Math.floor(state.width * state.dpr);
     canvas.height = Math.floor(state.height * state.dpr);
-
     ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
-    // Keep entity inside bounds after resize
     const { entity } = state;
     entity.x = Math.min(Math.max(entity.x, entity.radius), Math.max(entity.radius, state.width - entity.radius));
     entity.y = Math.min(Math.max(entity.y, entity.radius), Math.max(entity.radius, state.height - entity.radius));
   }
 
-  /**
-   * Update game state for the current frame.
-   * @param {number} dt - Delta time in seconds.
-   */
   function update(dt) {
     const { entity, width, height } = state;
-
     entity.x += entity.vx * dt;
     entity.y += entity.vy * dt;
 
@@ -75,18 +130,16 @@
     }
   }
 
-  /**
-   * Render the current frame to the canvas.
-   */
   function render() {
-    const { width, height, entity, fps } = state;
+    const { width, height, entity } = state;
+    const level = getCurrentLevel();
 
     ctx.clearRect(0, 0, width, height);
 
-    // Subtle background grid
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    // Subtle sci-fi grid
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.05)";
     ctx.lineWidth = 1;
-    const gridSize = 40;
+    const gridSize = 48;
     ctx.beginPath();
     for (let x = 0; x <= width; x += gridSize) {
       ctx.moveTo(x, 0);
@@ -98,36 +151,36 @@
     }
     ctx.stroke();
 
-    // Demo entity
+    // Glowing core entity
+    ctx.save();
+    ctx.shadowColor = level.color;
+    ctx.shadowBlur = 24;
     ctx.beginPath();
     ctx.arc(entity.x, entity.y, entity.radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#58a6ff";
+    ctx.fillStyle = level.color;
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#79c0ff";
-    ctx.stroke();
+    ctx.restore();
 
-    // HUD
-    ctx.fillStyle = "#c9d1d9";
-    ctx.font = "14px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`FPS: ${fps} | ${Math.round(width)}x${Math.round(height)}`, 16, 28);
+    ctx.beginPath();
+    ctx.arc(entity.x, entity.y, entity.radius * 0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
   }
 
-  /**
-   * Main game loop driven by requestAnimationFrame.
-   * @param {number} timestamp
-   */
   function gameLoop(timestamp) {
     if (!state.lastTime) {
       state.lastTime = timestamp;
     }
 
     const rawDt = (timestamp - state.lastTime) / 1000;
-    const dt = Math.min(rawDt, 0.1); // Clamp dt to prevent large jumps on tab switch
+    const dt = Math.min(rawDt, 0.1);
     state.lastTime = timestamp;
 
     if (rawDt > 0) {
       state.fps = Math.round(1 / rawDt);
+      if (state.screen === "playing") {
+        hudFps.textContent = `FPS: ${state.fps}`;
+      }
     }
 
     update(dt);
@@ -136,7 +189,16 @@
     window.requestAnimationFrame(gameLoop);
   }
 
+  // Event Listeners
+  btnPlay.addEventListener("click", () => setScreen("playing"));
+  btnLevels.addEventListener("click", () => setScreen("levels"));
+  btnCloseLevels.addEventListener("click", () => setScreen("menu"));
+  btnBackToMenu.addEventListener("click", () => setScreen("menu"));
   window.addEventListener("resize", resizeCanvas);
+
+  // Initialize
+  selectLevel(0);
   resizeCanvas();
+  setScreen("menu");
   window.requestAnimationFrame(gameLoop);
 })();

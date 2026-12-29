@@ -3,13 +3,65 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HTML5 Canvas Game</title>
+  <title>ROBERT SQUAD // Sci-Fi Interface</title>
   <link rel="stylesheet" href="css/style.css" />
   <script defer src="js/main.js"></script>
 </head>
 <body>
   <main class="game-container">
     <canvas id="gameCanvas" aria-label="Game Canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <header id="hud" class="hud hidden" aria-label="Game HUD">
+      <div class="hud-left">
+        <span class="hud-badge">SECTOR</span>
+        <span id="hudLevelName" class="hud-value">01 // ORBITAL DOCK</span>
+      </div>
+      <div class="hud-right">
+        <span id="hudFps" class="hud-fps">FPS: 60</span>
+        <button id="btnBackToMenu" class="sci-btn sci-btn--sm" type="button">MENU</button>
+      </div>
+    </header>
+
+    <!-- Main Menu Overlay -->
+    <section id="mainMenu" class="overlay" aria-label="Main Menu">
+      <div class="panel menu-panel">
+        <div class="panel-tag">SYSTEM ONLINE // V2.6</div>
+        <h1 class="game-title">ROBERT <span>SQUAD</span></h1>
+        <p class="game-subtitle">Tactical Cybernetic Arena</p>
+
+        <nav class="menu-actions" aria-label="Primary Actions">
+          <button id="btnPlay" class="sci-btn sci-btn--primary" type="button">
+            <span class="btn-glow"></span>
+            PLAY MISSION
+          </button>
+          <button id="btnLevels" class="sci-btn" type="button">
+            LEVEL SELECTION
+          </button>
+        </nav>
+
+        <footer class="menu-footer">
+          <span>SELECTED: <strong id="selectedLevelLabel">01 // ORBITAL DOCK</strong></span>
+        </footer>
+      </div>
+    </section>
+
+    <!-- Level Selection Overlay -->
+    <section id="levelMenu" class="overlay hidden" aria-label="Level Selection">
+      <div class="panel levels-panel">
+        <div class="panel-header">
+          <div>
+            <div class="panel-tag">NAVIGATION</div>
+            <h2 class="panel-title">SELECT SECTOR</h2>
+          </div>
+          <button id="btnCloseLevels" class="sci-btn sci-btn--sm" type="button">BACK</button>
+        </div>
+
+        <div id="levelGrid" class="level-grid" role="list">
+          <!-- Populated dynamically by main.js -->
+        </div>
+      </div>
+    </section>
   </main>
 </body>
 </html>

@@ -94,6 +94,8 @@
   let obstacles = [];
   /** @type {Array<Object>} */
   let effects = [];
+  /** @type {Array<Object>} */
+  let projectiles = [];
 
   function layoutObstacles() {
     const w = state.width;
@@ -255,7 +257,58 @@
     });
 
     if (state.screen === "playing") {
-      enemies.forEach((enemy) => enemy.update(dt, squad, { width, height }));
+      enemies.forEach((enemy) => enemy.update(dt, squad, { width, height }, projectiles));
+
+      // Update projectiles & check collisions
+      const activeProjectiles = [];
+      for (const proj of projectiles) {
+        proj.x += proj.vx * dt;
+        proj.y += proj.vy * dt;
+
+        // Bounds check
+        if (proj.x < 0 || proj.x > width || proj.y < 0 || proj.y > height) {
+          continue;
+        }
+
+        // Obstacle collision
+        const hitObstacle = obstacles.some(
+          (obs) => proj.x >= obs.x && proj.x <= obs.x + obs.w && proj.y >= obs.y && proj.y <= obs.y + obs.h
+        );
+        if (hitObstacle) {
+          effects.push({ type: "pulse", x: proj.x, y: proj.y, color: proj.color, maxRadius: 14, life: 0.2, maxLife: 0.2 });
+          continue;
+        }
+
+        let hitTarget = false;
+        if (proj.owner === "player") {
+          for (const enemy of enemies) {
+            if (!enemy.destroyed && Math.hypot(enemy.x - proj.x, enemy.y - proj.y) <= enemy.radius + proj.radius) {
+              const destroyed = enemy.takeDamage(proj.damage);
+              effects.push({ type: "pulse", x: proj.x, y: proj.y, color: proj.color, maxRadius: 18, life: 0.22, maxLife: 0.22 });
+              if (destroyed) {
+                spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
+              }
+              hitTarget = true;
+              break;
+            }
+          }
+        } else if (proj.owner === "enemy") {
+          for (const ally of squad) {
+            if (Math.hypot(ally.x - proj.x, ally.y - proj.y) <= ally.radius + proj.radius) {
+              ally.takeDamage(proj.damage);
+              effects.push({ type: "pulse", x: proj.x, y: proj.y, color: proj.color, maxRadius: 18, life: 0.22, maxLife: 0.22 });
+              hitTarget = true;
+              break;
+            }
+          }
+        }
+
+        if (!hitTarget) {
+          activeProjectiles.push(proj);
+        }
+      }
+      projectiles = activeProjectiles;
+
       enemies = enemies.filter((enemy) => !enemy.destroyed);
       if (enemies.length === 0) {
         spawnEnemies();
@@ -329,6 +382,21 @@
       squad.forEach((robot, index) => robot.draw(ctx, index === state.selectedRobotIndex));
       enemies.forEach((enemy) => enemy.draw(ctx));
 
+      // Draw projectiles
+      projectiles.forEach((proj) => {
+        ctx.save();
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = proj.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = proj.color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      });
+
       // Draw active ability visual effects
       effects.forEach((fx) => {
         const progress = 1 - fx.life / fx.maxLife;
@@ -398,6 +466,22 @@
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
   window.addEventListener("resize", resizeCanvas);
 
+  function firePlayerProjectile() {
+    const robot = squad[state.selectedRobotIndex];
+    if (!robot) return;
+    robot.setState("attacking", 0.3);
+    projectiles.push({
+      x: robot.x + robot.facing * 32,
+      y: robot.y,
+      vx: robot.facing * 420,
+      vy: 0,
+      radius: 6,
+      damage: robot.attack,
+      owner: "player",
+      color: robot.accentColor,
+    });
+  }
+
   squadControls.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-anim]");
     if (!btn) return;
@@ -409,7 +493,7 @@
       robot.takeDamage(28);
       updateRobotInfo();
     } else if (anim === "attacking") {
-      robot.setState("attacking", 0.55);
+      firePlayerProjectile();
     } else {
       robot.setState(anim);
     }
@@ -472,6 +556,8 @@
     else if (e.code === "Space") {
       e.preventDefault();
       triggerSelectedAbility();
+    } else if (key === "f") {
+      firePlayerProjectile();
     } else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       input.keys.add(key);
     }

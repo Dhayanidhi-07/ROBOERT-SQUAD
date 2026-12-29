@@ -53,7 +53,7 @@
       return false;
     }
 
-    update(dt, squad, bounds) {
+    update(dt, squad, bounds, projectiles = []) {
       if (this.destroyed) return;
       this.animTime += dt;
 
@@ -80,10 +80,10 @@
         }
       }
 
-      // Attack nearest squad robot if in range
+      // Attack nearest squad robot with projectile if in range
       if (this.attackCooldown <= 0 && squad.length > 0) {
         let nearest = null;
-        let minDist = 170;
+        let minDist = 340;
         for (const ally of squad) {
           const d = Math.hypot(ally.x - this.x, ally.y - this.y);
           if (d < minDist) {
@@ -93,10 +93,23 @@
         }
         if (nearest) {
           this.state = "attack";
-          this.stateTimer = 0.45;
-          this.attackCooldown = 2.4;
-          this.facing = nearest.x < this.x ? -1 : 1;
-          nearest.takeDamage(this.attack);
+          this.stateTimer = 0.4;
+          this.attackCooldown = 2.2;
+          const dx = nearest.x - this.x;
+          const dy = nearest.y - this.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          this.facing = dx < 0 ? -1 : 1;
+
+          projectiles.push({
+            x: this.x + this.facing * 20,
+            y: this.y,
+            vx: (dx / dist) * 260,
+            vy: (dy / dist) * 260,
+            radius: 6,
+            damage: this.attack,
+            owner: "enemy",
+            color: this.accentColor,
+          });
         }
       }
     }

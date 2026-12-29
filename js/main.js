@@ -13,6 +13,12 @@
   const hud = document.getElementById("hud");
   const hudLevelName = document.getElementById("hudLevelName");
   const hudFps = document.getElementById("hudFps");
+  const hudScore = document.getElementById("hudScore");
+  const hudObjective = document.getElementById("hudObjective");
+  const victoryMenu = document.getElementById("victoryMenu");
+  const victoryStats = document.getElementById("victoryStats");
+  const btnNextLevel = document.getElementById("btnNextLevel");
+  const btnVictoryMenu = document.getElementById("btnVictoryMenu");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
   const levelGrid = document.getElementById("levelGrid");
 
@@ -33,19 +39,21 @@
   const tutorialList = document.getElementById("tutorialList");
 
   const LEVELS = [
-    { id: 0, code: "00", name: "TRAINING GROUND", difficulty: "TUTORIAL", speed: 180, color: "#00ff9d" },
-    { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
-    { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd" },
-    { id: 3, code: "03", name: "VOID REACTOR", difficulty: "HARD", speed: 360, color: "#ff2a85" },
-    { id: 4, code: "04", name: "HYPERION GATE", difficulty: "EXTREME", speed: 440, color: "#00ff9d" },
+    { id: 0, code: "00", name: "TRAINING GROUND", difficulty: "TUTORIAL", speed: 180, color: "#00ff9d", targetKills: 0 },
+    { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff", targetKills: 5 },
+    { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd", targetKills: 7 },
+    { id: 3, code: "03", name: "VOID REACTOR", difficulty: "HARD", speed: 360, color: "#ff2a85", targetKills: 9 },
+    { id: 4, code: "04", name: "HYPERION GATE", difficulty: "EXTREME", speed: 440, color: "#00ff9d", targetKills: 12 },
   ];
 
   const state = {
-    screen: "menu", // "menu" | "levels" | "playing"
+    screen: "menu", // "menu" | "levels" | "playing" | "victory"
     selectedLevelIndex: 0,
     selectedRobotIndex: 0,
     controlMode: "individual", // "individual" | "squad"
     formation: "spread", // "offensive" | "defensive" | "spread"
+    score: 0,
+    enemiesDefeated: 0,
     width: 0,
     height: 0,
     dpr: 1,
@@ -223,6 +231,7 @@
     state.screen = screen;
     mainMenu.classList.toggle("hidden", screen !== "menu");
     levelMenu.classList.toggle("hidden", screen !== "levels");
+    victoryMenu.classList.toggle("hidden", screen !== "victory");
     hud.classList.toggle("hidden", screen !== "playing");
     squadControls.classList.toggle("hidden", screen !== "playing");
     robotInfoPanel.classList.toggle("hidden", screen !== "playing");
@@ -230,6 +239,28 @@
       "hidden",
       screen !== "playing" || getCurrentLevel().difficulty !== "TUTORIAL"
     );
+  }
+
+  function updateScoreHud() {
+    const level = getCurrentLevel();
+    hudScore.textContent = `SCORE: ${state.score}`;
+    hudObjective.textContent =
+      level.targetKills > 0 ? `OBJ: ${state.enemiesDefeated} / ${level.targetKills}` : "TRAINING";
+  }
+
+  function handleEnemyDefeated(enemy) {
+    const points = enemy.type === "HEAVY" ? 250 : enemy.type === "ASSAULT" ? 150 : 100;
+    state.score += points;
+    state.enemiesDefeated += 1;
+    updateScoreHud();
+    completeTutorialStep("defeat");
+    spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
+
+    const level = getCurrentLevel();
+    if (level.targetKills > 0 && state.enemiesDefeated >= level.targetKills) {
+      victoryStats.textContent = `SCORE: ${state.score} // ENEMIES DEFEATED: ${state.enemiesDefeated}`;
+      setScreen("victory");
+    }
   }
 
   function updateRobotInfo() {
@@ -270,6 +301,10 @@
 
     selectedLevelLabel.textContent = label;
     hudLevelName.textContent = label;
+    state.enemiesDefeated = 0;
+    projectiles = [];
+    spawnEnemies();
+    updateScoreHud();
 
     // Apply level speed while preserving direction
     const dirX = Math.sign(state.entity.vx) || 1;
@@ -392,8 +427,7 @@
               const destroyed = enemy.takeDamage(proj.damage);
               effects.push({ type: "pulse", x: proj.x, y: proj.y, color: proj.color, maxRadius: 18, life: 0.22, maxLife: 0.22 });
               if (destroyed) {
-                completeTutorialStep("defeat");
-                spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
+                handleEnemyDefeated(enemy);
               }
               hitTarget = true;
               break;
@@ -571,6 +605,12 @@
   btnLevels.addEventListener("click", () => setScreen("levels"));
   btnCloseLevels.addEventListener("click", () => setScreen("menu"));
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
+  btnVictoryMenu.addEventListener("click", () => setScreen("menu"));
+  btnNextLevel.addEventListener("click", () => {
+    const nextIdx = (state.selectedLevelIndex + 1) % LEVELS.length;
+    selectLevel(nextIdx);
+    setScreen("playing");
+  });
   window.addEventListener("resize", resizeCanvas);
 
   function fireProjectileFor(robot) {
@@ -669,8 +709,7 @@
           if (dx * robot.facing > 0 && Math.abs(dx) <= 300 && dy <= 48) {
             const destroyed = enemy.takeDamage(Math.round(robot.attack * 1.5));
             if (destroyed) {
-              completeTutorialStep("defeat");
-              spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
+              handleEnemyDefeated(enemy);
             }
           }
         });

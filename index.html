@@ -20,6 +20,8 @@
         <span id="hudLevelName" class="hud-value">01 // ORBITAL DOCK</span>
       </div>
       <div class="hud-right">
+        <span id="hudObjective" class="hud-fps">OBJ: 0 / 5</span>
+        <span id="hudScore" class="hud-fps">SCORE: 0</span>
         <span id="hudFps" class="hud-fps">FPS: 60</span>
         <button id="btnBackToMenu" class="sci-btn sci-btn--sm" type="button">MENU</button>
       </div>
@@ -101,6 +103,19 @@
         <div id="levelGrid" class="level-grid" role="list">
           <!-- Populated dynamically by main.js -->
         </div>
+      </div>
+    </section>
+
+    <!-- Level Completion / Victory Overlay -->
+    <section id="victoryMenu" class="overlay hidden" aria-label="Level Complete">
+      <div class="panel menu-panel">
+        <div class="panel-tag">MISSION ACCOMPLISHED</div>
+        <h2 class="game-title">SECTOR <span>CLEARED</span></h2>
+        <p id="victoryStats" class="game-subtitle">SCORE: 0 // ENEMIES DEFEATED: 0</p>
+        <nav class="menu-actions" aria-label="Victory Actions">
+          <button id="btnNextLevel" class="sci-btn sci-btn--primary" type="button">NEXT SECTOR</button>
+          <button id="btnVictoryMenu" class="sci-btn" type="button">MAIN MENU</button>
+        </nav>
       </div>
     </section>
   </main>

@@ -222,6 +222,17 @@ body {
   box-shadow: 0 0 22px rgba(0, 240, 255, 0.3);
 }
 
+.level-card.is-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.level-card.is-locked:hover {
+  transform: none;
+  box-shadow: none;
+}
+
 .level-card__num {
   font-size: 0.72rem;
   letter-spacing: 0.18em;

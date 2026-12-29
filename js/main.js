@@ -24,6 +24,12 @@
   const defeatStats = document.getElementById("defeatStats");
   const btnRetryLevel = document.getElementById("btnRetryLevel");
   const btnDefeatMenu = document.getElementById("btnDefeatMenu");
+  const briefingMenu = document.getElementById("briefingMenu");
+  const briefingTag = document.getElementById("briefingTag");
+  const briefingTitle = document.getElementById("briefingTitle");
+  const briefingObjectives = document.getElementById("briefingObjectives");
+  const btnStartMission = document.getElementById("btnStartMission");
+  const btnBriefingBack = document.getElementById("btnBriefingBack");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
   const levelGrid = document.getElementById("levelGrid");
 
@@ -52,8 +58,9 @@
   ];
 
   const state = {
-    screen: "menu", // "menu" | "levels" | "playing" | "victory"
+    screen: "menu", // "menu" | "levels" | "briefing" | "playing" | "victory" | "defeat"
     selectedLevelIndex: 0,
+    unlockedLevelIndex: 1, // 00 (Tutorial) and 01 (Level 1) unlocked initially
     selectedRobotIndex: 0,
     controlMode: "individual", // "individual" | "squad"
     formation: "spread", // "offensive" | "defensive" | "spread"
@@ -285,6 +292,7 @@
     state.screen = screen;
     mainMenu.classList.toggle("hidden", screen !== "menu");
     levelMenu.classList.toggle("hidden", screen !== "levels");
+    briefingMenu.classList.toggle("hidden", screen !== "briefing");
     victoryMenu.classList.toggle("hidden", screen !== "victory");
     defeatMenu.classList.toggle("hidden", screen !== "defeat");
     hud.classList.toggle("hidden", screen !== "playing");
@@ -313,9 +321,25 @@
 
     const level = getCurrentLevel();
     if (level.targetKills > 0 && state.enemiesDefeated >= level.targetKills) {
+      if (state.selectedLevelIndex + 1 > state.unlockedLevelIndex && state.selectedLevelIndex + 1 < LEVELS.length) {
+        state.unlockedLevelIndex = state.selectedLevelIndex + 1;
+        renderLevelCards();
+      }
       victoryStats.textContent = `SCORE: ${state.score} // ENEMIES DEFEATED: ${state.enemiesDefeated}`;
       setScreen("victory");
     }
+  }
+
+  function showBriefing() {
+    const level = getCurrentLevel();
+    briefingTag.textContent = `SECTOR ${level.code} // ${level.difficulty}`;
+    briefingTitle.textContent = level.name;
+    const objText =
+      level.targetKills > 0
+        ? `OBJECTIVE: DEFEAT ${level.targetKills} ENEMIES${level.timeLimit ? ` IN ${level.timeLimit}S` : ""}`
+        : "OBJECTIVE: COMPLETE TRAINING CHECKLIST";
+    briefingObjectives.textContent = objText;
+    setScreen("briefing");
   }
 
   function updateRobotInfo() {
@@ -380,19 +404,26 @@
   function renderLevelCards() {
     levelGrid.innerHTML = "";
     LEVELS.forEach((level, index) => {
+      const isLocked = index > state.unlockedLevelIndex;
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "level-card" + (index === state.selectedLevelIndex ? " is-selected" : "");
+      card.disabled = isLocked;
+      card.className =
+        "level-card" +
+        (index === state.selectedLevelIndex ? " is-selected" : "") +
+        (isLocked ? " is-locked" : "");
       card.setAttribute("role", "listitem");
       card.innerHTML = `
         <span class="level-card__num">SECTOR ${level.code}</span>
         <span class="level-card__name">${level.name}</span>
-        <span class="level-card__meta">THREAT: ${level.difficulty}</span>
+        <span class="level-card__meta">${isLocked ? "LOCKED // CLEAR PREVIOUS" : `THREAT: ${level.difficulty}`}</span>
       `;
-      card.addEventListener("click", () => {
-        selectLevel(index);
-        setScreen("playing");
-      });
+      if (!isLocked) {
+        card.addEventListener("click", () => {
+          selectLevel(index);
+          showBriefing();
+        });
+      }
       levelGrid.appendChild(card);
     });
   }
@@ -690,7 +721,12 @@
   }
 
   // Event Listeners
-  btnPlay.addEventListener("click", () => setScreen("playing"));
+  btnPlay.addEventListener("click", () => {
+    selectLevel(state.selectedLevelIndex);
+    showBriefing();
+  });
+  btnStartMission.addEventListener("click", () => setScreen("playing"));
+  btnBriefingBack.addEventListener("click", () => setScreen("menu"));
   btnLevels.addEventListener("click", () => setScreen("levels"));
   btnCloseLevels.addEventListener("click", () => setScreen("menu"));
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
@@ -701,9 +737,9 @@
     setScreen("playing");
   });
   btnNextLevel.addEventListener("click", () => {
-    const nextIdx = (state.selectedLevelIndex + 1) % LEVELS.length;
+    const nextIdx = Math.min(LEVELS.length - 1, state.selectedLevelIndex + 1);
     selectLevel(nextIdx);
-    setScreen("playing");
+    showBriefing();
   });
   window.addEventListener("resize", resizeCanvas);
 

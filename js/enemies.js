@@ -1,0 +1,282 @@
+(() => {
+  "use strict";
+
+  class EnemyRobot {
+    /**
+     * @param {Object} config
+     * @param {string} config.name
+     * @param {string} config.type
+     * @param {number} config.x
+     * @param {number} config.y
+     * @param {number} config.maxHp
+     * @param {number} config.speed
+     * @param {number} config.attack
+     * @param {string} config.color
+     * @param {string} config.accentColor
+     * @param {number} [config.patrolRange=110]
+     */
+    constructor(config) {
+      this.name = config.name;
+      this.type = config.type;
+      this.x = config.x;
+      this.y = config.y;
+      this.patrolCenterX = config.x;
+      this.patrolRange = config.patrolRange || 110;
+      this.patrolDir = Math.random() < 0.5 ? 1 : -1;
+      this.facing = this.patrolDir;
+
+      this.maxHp = config.maxHp;
+      this.hp = config.maxHp;
+      this.speed = config.speed;
+      this.attack = config.attack;
+
+      this.color = config.color;
+      this.accentColor = config.accentColor;
+      this.radius = 28;
+
+      this.state = "patrol"; // "patrol" | "attack" | "damage"
+      this.animTime = Math.random() * 10;
+      this.stateTimer = 0;
+      this.attackCooldown = 1.5 + Math.random() * 1.5;
+      this.destroyed = false;
+    }
+
+    takeDamage(rawDamage) {
+      if (this.destroyed) return false;
+      this.hp = Math.max(0, this.hp - rawDamage);
+      this.state = "damage";
+      this.stateTimer = 0.35;
+      if (this.hp <= 0) {
+        this.destroyed = true;
+        return true;
+      }
+      return false;
+    }
+
+    update(dt, squad, bounds) {
+      if (this.destroyed) return;
+      this.animTime += dt;
+
+      if (this.stateTimer > 0) {
+        this.stateTimer -= dt;
+        if (this.stateTimer <= 0) {
+          this.state = "patrol";
+        }
+      }
+
+      if (this.attackCooldown > 0) {
+        this.attackCooldown -= dt;
+      }
+
+      // Patrol movement
+      if (this.state === "patrol") {
+        this.x += this.patrolDir * this.speed * dt;
+        this.facing = this.patrolDir;
+
+        if (this.x > this.patrolCenterX + this.patrolRange || this.x > bounds.width - 45) {
+          this.patrolDir = -1;
+        } else if (this.x < this.patrolCenterX - this.patrolRange || this.x < 45) {
+          this.patrolDir = 1;
+        }
+      }
+
+      // Attack nearest squad robot if in range
+      if (this.attackCooldown <= 0 && squad.length > 0) {
+        let nearest = null;
+        let minDist = 170;
+        for (const ally of squad) {
+          const d = Math.hypot(ally.x - this.x, ally.y - this.y);
+          if (d < minDist) {
+            minDist = d;
+            nearest = ally;
+          }
+        }
+        if (nearest) {
+          this.state = "attack";
+          this.stateTimer = 0.45;
+          this.attackCooldown = 2.4;
+          this.facing = nearest.x < this.x ? -1 : 1;
+          nearest.takeDamage(this.attack);
+        }
+      }
+    }
+
+    getAnimOffsets() {
+      let offsetX = 0;
+      let offsetY = Math.sin(this.animTime * 4) * 2.5;
+      let tilt = 0;
+      let isHit = false;
+
+      if (this.state === "patrol") {
+        offsetY = Math.abs(Math.sin(this.animTime * 8)) * -4;
+        tilt = Math.sin(this.animTime * 8) * 0.05;
+      } else if (this.state === "attack") {
+        offsetX = this.facing * 10;
+        tilt = this.facing * 0.1;
+      } else if (this.state === "damage") {
+        offsetX = (Math.random() - 0.5) * 10;
+        offsetY = (Math.random() - 0.5) * 6;
+        isHit = true;
+      }
+
+      return { offsetX, offsetY, tilt, isHit };
+    }
+
+    draw(ctx) {
+      if (this.destroyed) return;
+      const { offsetX, offsetY, tilt, isHit } = this.getAnimOffsets();
+
+      ctx.save();
+      ctx.translate(this.x + offsetX, this.y + offsetY);
+      ctx.rotate(tilt);
+      ctx.scale(this.facing, 1);
+
+      ctx.shadowColor = isHit ? "#ffffff" : this.accentColor;
+      ctx.shadowBlur = isHit ? 24 : 14;
+
+      this.drawChassis(ctx, isHit);
+      ctx.restore();
+
+      this.drawHealthBar(ctx);
+    }
+
+    drawChassis(ctx, isHit) {
+      ctx.fillStyle = isHit ? "#ffffff" : this.color;
+      ctx.fillRect(-20, -20, 40, 40);
+    }
+
+    drawHealthBar(ctx) {
+      const barW = 64;
+      const barH = 6;
+      const bx = this.x - barW / 2;
+      const by = this.y - 46;
+
+      ctx.fillStyle = this.accentColor;
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(this.name, this.x, by - 6);
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+      ctx.fillRect(bx, by, barW, barH);
+
+      ctx.fillStyle = "#ff3b3b";
+      ctx.fillRect(bx, by, barW * (this.hp / this.maxHp), barH);
+    }
+  }
+
+  class ScoutDrone extends EnemyRobot {
+    constructor(x, y) {
+      super({
+        name: "SCOUT-MK1",
+        type: "SCOUT",
+        x,
+        y,
+        maxHp: 65,
+        speed: 165,
+        attack: 12,
+        color: "#2b1d0e",
+        accentColor: "#ff9f1c",
+        patrolRange: 140,
+      });
+    }
+
+    drawChassis(ctx, isHit) {
+      const primary = isHit ? "#ffffff" : this.color;
+      const accent = isHit ? "#ff3b3b" : this.accentColor;
+
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(0, -18);
+      ctx.lineTo(-22, 0);
+      ctx.lineTo(0, 18);
+      ctx.closePath();
+      ctx.fillStyle = primary;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(6, 0, 5, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+  }
+
+  class AssaultMech extends EnemyRobot {
+    constructor(x, y) {
+      super({
+        name: "RAVAGER-04",
+        type: "ASSAULT",
+        x,
+        y,
+        maxHp: 110,
+        speed: 105,
+        attack: 20,
+        color: "#2e0f18",
+        accentColor: "#ff2a55",
+        patrolRange: 100,
+      });
+    }
+
+    drawChassis(ctx, isHit) {
+      const primary = isHit ? "#ffffff" : this.color;
+      const accent = isHit ? "#ff3b3b" : this.accentColor;
+
+      ctx.fillStyle = primary;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.fillRect(-20, -22, 40, 44);
+      ctx.strokeRect(-20, -22, 40, 44);
+
+      // Blade arm
+      ctx.fillStyle = accent;
+      ctx.fillRect(18, -6, 14, 10);
+      // Visor
+      ctx.fillRect(-8, -12, 20, 5);
+    }
+  }
+
+  class HeavyJuggernaut extends EnemyRobot {
+    constructor(x, y) {
+      super({
+        name: "TITAN-X",
+        type: "HEAVY",
+        x,
+        y,
+        maxHp: 180,
+        speed: 65,
+        attack: 28,
+        color: "#240e2e",
+        accentColor: "#b5179e",
+        patrolRange: 75,
+      });
+      this.radius = 34;
+    }
+
+    drawChassis(ctx, isHit) {
+      const primary = isHit ? "#ffffff" : this.color;
+      const accent = isHit ? "#ff3b3b" : this.accentColor;
+
+      ctx.fillStyle = primary;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-28, -26, 56, 52, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+  }
+
+  window.EnemySquad = {
+    EnemyRobot,
+    ScoutDrone,
+    AssaultMech,
+    HeavyJuggernaut,
+  };
+})();

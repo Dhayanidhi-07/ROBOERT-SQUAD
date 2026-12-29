@@ -65,7 +65,32 @@
     keys: new Set(),
   };
 
-  /** @type {Array<{ x: number, y: number, w: number, h: number }>} */
+  const { ScoutDrone, AssaultMech, HeavyJuggernaut } = window.EnemySquad;
+
+  /** @type {Array<Object>} */
+  let enemies = [];
+
+  function spawnEnemies() {
+    const w = state.width || 800;
+    const h = state.height || 600;
+    enemies = [
+      new ScoutDrone(w * 0.28, h * 0.22),
+      new AssaultMech(w * 0.55, h * 0.26),
+      new HeavyJuggernaut(w * 0.78, h * 0.24),
+    ];
+  }
+
+  function spawnDestructionEffect(x, y, color) {
+    effects.push({
+      type: "explosion",
+      x,
+      y,
+      color,
+      maxRadius: 75,
+      life: 0.45,
+      maxLife: 0.45,
+    });
+  }
   let obstacles = [];
   /** @type {Array<Object>} */
   let effects = [];
@@ -189,6 +214,9 @@
     entity.y = Math.min(Math.max(entity.y, entity.radius), Math.max(entity.radius, state.height - entity.radius));
     layoutObstacles();
     layoutSquad();
+    if (enemies.length === 0) {
+      spawnEnemies();
+    }
   }
 
   function update(dt) {
@@ -227,6 +255,11 @@
     });
 
     if (state.screen === "playing") {
+      enemies.forEach((enemy) => enemy.update(dt, squad, { width, height }));
+      enemies = enemies.filter((enemy) => !enemy.destroyed);
+      if (enemies.length === 0) {
+        spawnEnemies();
+      }
       updateRobotInfo();
     }
   }
@@ -294,6 +327,7 @@
       }
 
       squad.forEach((robot, index) => robot.draw(ctx, index === state.selectedRobotIndex));
+      enemies.forEach((enemy) => enemy.draw(ctx));
 
       // Draw active ability visual effects
       effects.forEach((fx) => {
@@ -319,6 +353,16 @@
           ctx.beginPath();
           ctx.arc(fx.x, fx.y, 24 + fx.maxRadius * progress, 0, Math.PI * 2);
           ctx.stroke();
+        } else if (fx.type === "explosion") {
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, 10 + fx.maxRadius * progress, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + progress * 2;
+            const dist = fx.maxRadius * progress;
+            ctx.fillRect(fx.x + Math.cos(ang) * dist - 3, fx.y + Math.sin(ang) * dist - 3, 6, 6);
+          }
         }
         ctx.restore();
       });
@@ -400,6 +444,18 @@
   function triggerSelectedAbility() {
     const robot = squad[state.selectedRobotIndex];
     if (robot && robot.useAbility(squad, effects)) {
+      if (robot.role === "ATTACKER") {
+        enemies.forEach((enemy) => {
+          const dx = enemy.x - robot.x;
+          const dy = Math.abs(enemy.y - robot.y);
+          if (dx * robot.facing > 0 && Math.abs(dx) <= 300 && dy <= 48) {
+            const destroyed = enemy.takeDamage(Math.round(robot.attack * 1.5));
+            if (destroyed) {
+              spawnDestructionEffect(enemy.x, enemy.y, enemy.accentColor);
+            }
+          }
+        });
+      }
       updateRobotInfo();
     }
   }

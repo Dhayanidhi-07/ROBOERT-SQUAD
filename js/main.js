@@ -21,6 +21,7 @@
   const btnCloseLevels = document.getElementById("btnCloseLevels");
   const btnBackToMenu = document.getElementById("btnBackToMenu");
   const squadControls = document.getElementById("squadControls");
+  const btnControlMode = document.getElementById("btnControlMode");
   const robotInfoPanel = document.getElementById("robotInfoPanel");
   const robotInfoName = document.getElementById("robotInfoName");
   const robotInfoHp = document.getElementById("robotInfoHp");
@@ -40,6 +41,8 @@
     screen: "menu", // "menu" | "levels" | "playing"
     selectedLevelIndex: 0,
     selectedRobotIndex: 0,
+    controlMode: "individual", // "individual" | "squad"
+    formation: "spread", // "offensive" | "defensive" | "spread"
     width: 0,
     height: 0,
     dpr: 1,
@@ -121,6 +124,66 @@
       robot.y = cy;
     });
   }
+  const FORMATIONS = {
+    offensive: [
+      { dx: 65, dy: 0 },     // Attacker in front
+      { dx: -45, dy: -55 },  // Defender flank
+      { dx: -45, dy: 55 },   // Support flank
+    ],
+    defensive: [
+      { dx: -55, dy: -55 },  // Attacker protected
+      { dx: 65, dy: 0 },     // Defender in front
+      { dx: -55, dy: 55 },   // Support protected
+    ],
+    spread: [
+      { dx: -115, dy: 0 },
+      { dx: 0, dy: -45 },
+      { dx: 115, dy: 0 },
+    ],
+  };
+
+  function applyFormation(anchorX, anchorY) {
+    const offsets = FORMATIONS[state.formation] || FORMATIONS.spread;
+    squad.forEach((robot, i) => {
+      robot.targetPos = {
+        x: anchorX + offsets[i].dx,
+        y: anchorY + offsets[i].dy,
+      };
+    });
+  }
+
+  function resolveSquadCollisions() {
+    const minDist = 74;
+    for (let i = 0; i < squad.length; i++) {
+      for (let j = i + 1; j < squad.length; j++) {
+        const a = squad[i];
+        const b = squad[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.001 && dist < minDist) {
+          const push = (minDist - dist) * 0.5;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          a.x -= nx * push;
+          a.y -= ny * push;
+          b.x += nx * push;
+          b.y += ny * push;
+          a.clampToBounds({ width: state.width, height: state.height });
+          b.clampToBounds({ width: state.width, height: state.height });
+        }
+      }
+    }
+  }
+
+  function updateFormationButtons() {
+    squadControls.querySelectorAll("[data-formation]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.formation === state.formation);
+    });
+    btnControlMode.textContent = `MODE: ${state.controlMode.toUpperCase()}`;
+    btnControlMode.classList.toggle("is-active", state.controlMode === "squad");
+  }
+
   function getCurrentLevel() {
     return LEVELS[state.selectedLevelIndex];
   }
@@ -243,11 +306,14 @@
     }
 
     squad.forEach((robot, index) => {
+      const receivesInput =
+        state.screen === "playing" &&
+        (state.controlMode === "squad" || index === state.selectedRobotIndex);
       robot.update(
         dt,
         { width, height },
         obstacles,
-        state.screen === "playing" && index === state.selectedRobotIndex ? input : null
+        receivesInput ? input : null
       );
     });
 
@@ -257,6 +323,7 @@
     });
 
     if (state.screen === "playing") {
+      resolveSquadCollisions();
       enemies.forEach((enemy) => enemy.update(dt, squad, { width, height }, projectiles));
 
       // Update projectiles & check collisions
@@ -466,8 +533,7 @@
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
   window.addEventListener("resize", resizeCanvas);
 
-  function firePlayerProjectile() {
-    const robot = squad[state.selectedRobotIndex];
+  function fireProjectileFor(robot) {
     if (!robot) return;
     robot.setState("attacking", 0.3);
     projectiles.push({
@@ -482,21 +548,46 @@
     });
   }
 
+  function firePlayerProjectile() {
+    if (state.controlMode === "squad") {
+      squad.forEach((robot) => fireProjectileFor(robot));
+    } else {
+      fireProjectileFor(squad[state.selectedRobotIndex]);
+    }
+  }
+
+  btnControlMode.addEventListener("click", () => {
+    state.controlMode = state.controlMode === "individual" ? "squad" : "individual";
+    updateFormationButtons();
+  });
+
   squadControls.addEventListener("click", (e) => {
+    const formBtn = e.target.closest("[data-formation]");
+    if (formBtn) {
+      state.formation = formBtn.dataset.formation;
+      state.controlMode = "squad";
+      const selected = squad[state.selectedRobotIndex] || squad[0];
+      applyFormation(selected.x, selected.y);
+      updateFormationButtons();
+      return;
+    }
+
     const btn = e.target.closest("[data-anim]");
     if (!btn) return;
     const anim = btn.dataset.anim;
-    const robot = squad[state.selectedRobotIndex];
-    if (!robot) return;
+    const targets = state.controlMode === "squad" ? squad : [squad[state.selectedRobotIndex]];
 
-    if (anim === "damage") {
-      robot.takeDamage(28);
-      updateRobotInfo();
-    } else if (anim === "attacking") {
-      firePlayerProjectile();
-    } else {
-      robot.setState(anim);
-    }
+    targets.forEach((robot) => {
+      if (!robot) return;
+      if (anim === "damage") {
+        robot.takeDamage(28);
+      } else if (anim === "attacking") {
+        fireProjectileFor(robot);
+      } else {
+        robot.setState(anim);
+      }
+    });
+    updateRobotInfo();
   });
 
   // Click on canvas to select a robot, or move the selected robot
@@ -517,6 +608,8 @@
 
     if (clickedRobotIndex !== -1) {
       selectRobot(clickedRobotIndex);
+    } else if (state.controlMode === "squad") {
+      applyFormation(clickX, clickY);
     } else {
       const selected = squad[state.selectedRobotIndex];
       if (selected) {
@@ -570,6 +663,7 @@
   // Initialize
   selectLevel(0);
   selectRobot(0);
+  updateFormationButtons();
   resizeCanvas();
   setScreen("menu");
   window.requestAnimationFrame(gameLoop);

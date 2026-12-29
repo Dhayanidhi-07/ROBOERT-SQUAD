@@ -44,12 +44,13 @@
       <div class="robot-info__hint">KEYS [1] [2] [3] OR CLICK ROBOT TO SELECT</div>
     </aside>
 
-    <!-- Squad Animation Controls -->
-    <div id="squadControls" class="squad-controls hidden" aria-label="Squad Animation Controls">
-      <button class="sci-btn sci-btn--sm" data-anim="idle" type="button">IDLE</button>
-      <button class="sci-btn sci-btn--sm" data-anim="walking" type="button">WALK</button>
+    <!-- Squad Animation & Formation Controls -->
+    <div id="squadControls" class="squad-controls hidden" aria-label="Squad Controls">
+      <button id="btnControlMode" class="sci-btn sci-btn--sm" type="button">MODE: INDIVIDUAL</button>
+      <button class="sci-btn sci-btn--sm" data-formation="offensive" type="button">OFFENSIVE</button>
+      <button class="sci-btn sci-btn--sm" data-formation="defensive" type="button">DEFENSIVE</button>
+      <button class="sci-btn sci-btn--sm" data-formation="spread" type="button">SPREAD</button>
       <button class="sci-btn sci-btn--sm" data-anim="attacking" type="button">ATTACK</button>
-      <button class="sci-btn sci-btn--sm" data-anim="damage" type="button">DAMAGE</button>
     </div>
 
     <!-- Main Menu Overlay -->

@@ -25,6 +25,9 @@
   const robotInfoName = document.getElementById("robotInfoName");
   const robotInfoHp = document.getElementById("robotInfoHp");
   const robotInfoAbility = document.getElementById("robotInfoAbility");
+  const abilityStatusText = document.getElementById("abilityStatusText");
+  const abilityCooldownBar = document.getElementById("abilityCooldownBar");
+  const btnUseAbility = document.getElementById("btnUseAbility");
 
   const LEVELS = [
     { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
@@ -64,6 +67,8 @@
 
   /** @type {Array<{ x: number, y: number, w: number, h: number }>} */
   let obstacles = [];
+  /** @type {Array<Object>} */
+  let effects = [];
 
   function layoutObstacles() {
     const w = state.width;
@@ -109,6 +114,21 @@
     robotInfoName.style.color = robot.accentColor;
     robotInfoHp.textContent = `HP: ${robot.hp} / ${robot.maxHp}`;
     robotInfoAbility.textContent = robot.ability;
+
+    if (robot.canUseAbility()) {
+      abilityStatusText.textContent = "ABILITY READY";
+      abilityStatusText.classList.remove("is-cooling");
+      abilityCooldownBar.style.width = "100%";
+      abilityCooldownBar.style.background = robot.accentColor;
+      btnUseAbility.disabled = false;
+    } else {
+      abilityStatusText.textContent = `COOLDOWN: ${robot.cooldownRemaining.toFixed(1)}s`;
+      abilityStatusText.classList.add("is-cooling");
+      const pct = ((robot.cooldownDuration - robot.cooldownRemaining) / robot.cooldownDuration) * 100;
+      abilityCooldownBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      abilityCooldownBar.style.background = "#ffb703";
+      btnUseAbility.disabled = true;
+    }
   }
 
   function selectRobot(index) {
@@ -200,6 +220,15 @@
         state.screen === "playing" && index === state.selectedRobotIndex ? input : null
       );
     });
+
+    effects = effects.filter((fx) => {
+      fx.life -= dt;
+      return fx.life > 0;
+    });
+
+    if (state.screen === "playing") {
+      updateRobotInfo();
+    }
   }
 
   function render() {
@@ -265,6 +294,34 @@
       }
 
       squad.forEach((robot, index) => robot.draw(ctx, index === state.selectedRobotIndex));
+
+      // Draw active ability visual effects
+      effects.forEach((fx) => {
+        const progress = 1 - fx.life / fx.maxLife;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fx.life / fx.maxLife);
+        ctx.strokeStyle = fx.color;
+        ctx.fillStyle = fx.color;
+        ctx.shadowColor = fx.color;
+        ctx.shadowBlur = 20;
+
+        if (fx.type === "beam") {
+          const beamLen = 280;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(fx.x, fx.y - 8);
+          ctx.lineTo(fx.x + fx.dir * beamLen, fx.y - 8);
+          ctx.moveTo(fx.x, fx.y + 8);
+          ctx.lineTo(fx.x + fx.dir * beamLen, fx.y + 8);
+          ctx.stroke();
+        } else if (fx.type === "pulse") {
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, 24 + fx.maxRadius * progress, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
     }
   }
 
@@ -340,14 +397,26 @@
     }
   });
 
-  // Keyboard shortcuts for robot selection (1, 2, 3) and movement (WASD / Arrow keys)
+  function triggerSelectedAbility() {
+    const robot = squad[state.selectedRobotIndex];
+    if (robot && robot.useAbility(squad, effects)) {
+      updateRobotInfo();
+    }
+  }
+
+  btnUseAbility.addEventListener("click", triggerSelectedAbility);
+
+  // Keyboard shortcuts for robot selection (1, 2, 3), ability (Space), and movement (WASD / Arrow keys)
   window.addEventListener("keydown", (e) => {
     if (state.screen !== "playing") return;
     const key = e.key.toLowerCase();
     if (key === "1") selectRobot(0);
     else if (key === "2") selectRobot(1);
     else if (key === "3") selectRobot(2);
-    else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+    else if (e.code === "Space") {
+      e.preventDefault();
+      triggerSelectedAbility();
+    } else if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
       input.keys.add(key);
     }
   });

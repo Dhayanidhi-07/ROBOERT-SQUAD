@@ -34,6 +34,9 @@
       this.defense = config.defense;
       this.speed = config.speed;
       this.ability = config.ability || "Standard Protocol";
+      this.cooldownDuration = config.cooldownDuration || 4;
+      this.cooldownRemaining = 0;
+      this.shieldTimer = 0;
 
       // Visuals
       this.color = config.color;
@@ -67,12 +70,30 @@
      * @param {number} rawDamage
      */
     takeDamage(rawDamage) {
-      const mitigated = Math.max(1, Math.round(rawDamage - this.defense * 0.4));
+      const shieldMult = this.shieldTimer > 0 ? 0.5 : 1;
+      const mitigated = Math.max(1, Math.round((rawDamage - this.defense * 0.4) * shieldMult));
       this.hp = Math.max(0, this.hp - mitigated);
       this.setState("damage", 0.45);
       if (this.hp === 0) {
         this.hp = this.maxHp; // Auto-reset for continuous demo
       }
+    }
+
+    canUseAbility() {
+      return this.cooldownRemaining <= 0;
+    }
+
+    /**
+     * Trigger the robot's unique special ability.
+     * @param {Robot[]} squad
+     * @param {Array} effects
+     * @returns {boolean}
+     */
+    useAbility(squad, effects) {
+      if (!this.canUseAbility()) return false;
+      this.cooldownRemaining = this.cooldownDuration;
+      this.setState("attacking", 0.55);
+      return true;
     }
 
     /**
@@ -84,6 +105,12 @@
      */
     update(dt, bounds, obstacles = [], input = null) {
       this.animTime += dt;
+      if (this.cooldownRemaining > 0) {
+        this.cooldownRemaining = Math.max(0, this.cooldownRemaining - dt);
+      }
+      if (this.shieldTimer > 0) {
+        this.shieldTimer = Math.max(0, this.shieldTimer - dt);
+      }
 
       if (this.stateTimer > 0) {
         this.stateTimer -= dt;
@@ -217,6 +244,19 @@
 
       // Draw HP bar & role label above robot
       this.drawStatusHud(ctx);
+
+      // Active shield aura
+      if (this.shieldTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "#00f0ff";
+        ctx.shadowColor = "#00f0ff";
+        ctx.shadowBlur = 18;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius + 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     drawSelectionHighlight(ctx) {
@@ -304,9 +344,24 @@
         defense: 12,
         speed: 180,
         ability: "Plasma Overdrive — High-damage twin laser burst",
+        cooldownDuration: 3.5,
         color: "#2b1224",
         accentColor: "#ff2a85",
       });
+    }
+
+    useAbility(squad, effects) {
+      if (!super.useAbility(squad, effects)) return false;
+      effects.push({
+        type: "beam",
+        x: this.x + this.facing * 24,
+        y: this.y,
+        dir: this.facing,
+        color: this.accentColor,
+        life: 0.35,
+        maxLife: 0.35,
+      });
+      return true;
     }
 
     drawChassis(ctx, isHit) {
@@ -360,9 +415,27 @@
         defense: 32,
         speed: 110,
         ability: "Aegis Barrier — Projects an energy shield wall",
+        cooldownDuration: 6,
         color: "#0e2238",
         accentColor: "#00f0ff",
       });
+    }
+
+    useAbility(squad, effects) {
+      if (!super.useAbility(squad, effects)) return false;
+      squad.forEach((ally) => {
+        ally.shieldTimer = 4.0;
+      });
+      effects.push({
+        type: "pulse",
+        x: this.x,
+        y: this.y,
+        color: this.accentColor,
+        maxRadius: 140,
+        life: 0.5,
+        maxLife: 0.5,
+      });
+      return true;
     }
 
     drawChassis(ctx, isHit) {
@@ -406,9 +479,27 @@
         defense: 18,
         speed: 200,
         ability: "Nano-Repair Pulse — Restores squad hull integrity",
+        cooldownDuration: 5,
         color: "#0d2b26",
         accentColor: "#00ff9d",
       });
+    }
+
+    useAbility(squad, effects) {
+      if (!super.useAbility(squad, effects)) return false;
+      squad.forEach((ally) => {
+        ally.hp = Math.min(ally.maxHp, ally.hp + 30);
+      });
+      effects.push({
+        type: "pulse",
+        x: this.x,
+        y: this.y,
+        color: this.accentColor,
+        maxRadius: 160,
+        life: 0.55,
+        maxLife: 0.55,
+      });
+      return true;
     }
 
     drawChassis(ctx, isHit) {

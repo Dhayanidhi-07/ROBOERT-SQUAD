@@ -13,12 +13,17 @@
   const hud = document.getElementById("hud");
   const hudLevelName = document.getElementById("hudLevelName");
   const hudFps = document.getElementById("hudFps");
+  const hudTimer = document.getElementById("hudTimer");
   const hudScore = document.getElementById("hudScore");
   const hudObjective = document.getElementById("hudObjective");
   const victoryMenu = document.getElementById("victoryMenu");
   const victoryStats = document.getElementById("victoryStats");
   const btnNextLevel = document.getElementById("btnNextLevel");
   const btnVictoryMenu = document.getElementById("btnVictoryMenu");
+  const defeatMenu = document.getElementById("defeatMenu");
+  const defeatStats = document.getElementById("defeatStats");
+  const btnRetryLevel = document.getElementById("btnRetryLevel");
+  const btnDefeatMenu = document.getElementById("btnDefeatMenu");
   const selectedLevelLabel = document.getElementById("selectedLevelLabel");
   const levelGrid = document.getElementById("levelGrid");
 
@@ -41,7 +46,7 @@
   const LEVELS = [
     { id: 0, code: "00", name: "TRAINING GROUND", difficulty: "TUTORIAL", speed: 180, color: "#00ff9d", targetKills: 0 },
     { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff", targetKills: 5 },
-    { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd", targetKills: 7 },
+    { id: 2, code: "02", name: "NEON CORE", difficulty: "ELEVATED", speed: 290, color: "#9d4edd", targetKills: 7, timeLimit: 60 },
     { id: 3, code: "03", name: "VOID REACTOR", difficulty: "HARD", speed: 360, color: "#ff2a85", targetKills: 9 },
     { id: 4, code: "04", name: "HYPERION GATE", difficulty: "EXTREME", speed: 440, color: "#00ff9d", targetKills: 12 },
   ];
@@ -54,6 +59,7 @@
     formation: "spread", // "offensive" | "defensive" | "spread"
     score: 0,
     enemiesDefeated: 0,
+    timeRemaining: 0,
     width: 0,
     height: 0,
     dpr: 1,
@@ -101,7 +107,9 @@
   function spawnEnemies() {
     const w = state.width || 800;
     const h = state.height || 600;
-    if (getCurrentLevel().difficulty === "TUTORIAL") {
+    const level = getCurrentLevel();
+
+    if (level.difficulty === "TUTORIAL") {
       // Low-hazard training drones
       const d1 = new ScoutDrone(w * 0.35, h * 0.24);
       const d2 = new ScoutDrone(w * 0.65, h * 0.24);
@@ -115,6 +123,18 @@
       enemies = [d1, d2];
       return;
     }
+
+    if (level.id >= 2) {
+      // Challenging Level 2+ encounter
+      enemies = [
+        new ScoutDrone(w * 0.22, h * 0.2),
+        new AssaultMech(w * 0.45, h * 0.24),
+        new AssaultMech(w * 0.68, h * 0.24),
+        new HeavyJuggernaut(w * 0.84, h * 0.22),
+      ];
+      return;
+    }
+
     enemies = [
       new ScoutDrone(w * 0.28, h * 0.22),
       new AssaultMech(w * 0.55, h * 0.26),
@@ -142,11 +162,45 @@
   function layoutObstacles() {
     const w = state.width;
     const h = state.height;
+    const level = getCurrentLevel();
+
     obstacles = [
-      { x: w * 0.22 - 35, y: h * 0.32 - 22, w: 70, h: 44 },
-      { x: w * 0.78 - 35, y: h * 0.32 - 22, w: 70, h: 44 },
-      { x: w * 0.5 - 45, y: h * 0.74 - 20, w: 90, h: 40 },
+      { x: w * 0.22 - 35, y: h * 0.32 - 22, w: 70, h: 44, shifting: false },
+      { x: w * 0.78 - 35, y: h * 0.32 - 22, w: 70, h: 44, shifting: false },
+      { x: w * 0.5 - 45, y: h * 0.74 - 20, w: 90, h: 40, shifting: false },
     ];
+
+    if (level.id >= 2) {
+      // Shifting platforms / energy barriers for Level 2+
+      obstacles.push(
+        {
+          baseX: w * 0.5 - 55,
+          baseY: h * 0.45 - 16,
+          x: w * 0.5 - 55,
+          y: h * 0.45 - 16,
+          w: 110,
+          h: 32,
+          shifting: true,
+          ampX: Math.min(140, w * 0.18),
+          ampY: 0,
+          speed: 1.4,
+          phase: 0,
+        },
+        {
+          baseX: w * 0.34 - 20,
+          baseY: h * 0.55 - 40,
+          x: w * 0.34 - 20,
+          y: h * 0.55 - 40,
+          w: 36,
+          h: 80,
+          shifting: true,
+          ampX: 0,
+          ampY: Math.min(70, h * 0.1),
+          speed: 1.8,
+          phase: Math.PI * 0.5,
+        }
+      );
+    }
   }
 
   function layoutSquad() {
@@ -232,6 +286,7 @@
     mainMenu.classList.toggle("hidden", screen !== "menu");
     levelMenu.classList.toggle("hidden", screen !== "levels");
     victoryMenu.classList.toggle("hidden", screen !== "victory");
+    defeatMenu.classList.toggle("hidden", screen !== "defeat");
     hud.classList.toggle("hidden", screen !== "playing");
     squadControls.classList.toggle("hidden", screen !== "playing");
     robotInfoPanel.classList.toggle("hidden", screen !== "playing");
@@ -302,7 +357,14 @@
     selectedLevelLabel.textContent = label;
     hudLevelName.textContent = label;
     state.enemiesDefeated = 0;
+    state.timeRemaining = level.timeLimit || 0;
+    hudTimer.classList.toggle("hidden", !level.timeLimit);
+    hudTimer.classList.remove("hud-timer--warning");
+    if (level.timeLimit) {
+      hudTimer.textContent = `TIME: ${Math.ceil(state.timeRemaining)}s`;
+    }
     projectiles = [];
+    layoutObstacles();
     spawnEnemies();
     updateScoreHud();
 
@@ -376,6 +438,15 @@
       entity.vy *= -1;
     }
 
+    // Animate shifting platforms/barriers
+    const nowSec = state.lastTime / 1000;
+    obstacles.forEach((obs) => {
+      if (obs.shifting) {
+        obs.x = obs.baseX + Math.sin(nowSec * obs.speed + obs.phase) * obs.ampX;
+        obs.y = obs.baseY + Math.cos(nowSec * obs.speed + obs.phase) * obs.ampY;
+      }
+    });
+
     squad.forEach((robot, index) => {
       const receivesInput =
         state.screen === "playing" &&
@@ -394,6 +465,24 @@
     });
 
     if (state.screen === "playing") {
+      const level = getCurrentLevel();
+      if (level.timeLimit > 0) {
+        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+        hudTimer.textContent = `TIME: ${Math.ceil(state.timeRemaining)}s`;
+        hudTimer.classList.toggle("hud-timer--warning", state.timeRemaining <= 10);
+
+        if (state.timeRemaining <= 0) {
+          if (state.enemiesDefeated >= level.targetKills) {
+            victoryStats.textContent = `SCORE: ${state.score} // ENEMIES DEFEATED: ${state.enemiesDefeated}`;
+            setScreen("victory");
+          } else {
+            defeatStats.textContent = `DEFEATED: ${state.enemiesDefeated} / ${level.targetKills} // SCORE: ${state.score}`;
+            setScreen("defeat");
+          }
+          return;
+        }
+      }
+
       if (input.keys.size > 0 || squad.some((r) => r.targetPos !== null)) {
         completeTutorialStep("move");
       }
@@ -606,6 +695,11 @@
   btnCloseLevels.addEventListener("click", () => setScreen("menu"));
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
   btnVictoryMenu.addEventListener("click", () => setScreen("menu"));
+  btnDefeatMenu.addEventListener("click", () => setScreen("menu"));
+  btnRetryLevel.addEventListener("click", () => {
+    selectLevel(state.selectedLevelIndex);
+    setScreen("playing");
+  });
   btnNextLevel.addEventListener("click", () => {
     const nextIdx = (state.selectedLevelIndex + 1) % LEVELS.length;
     selectLevel(nextIdx);
@@ -678,6 +772,15 @@
     const clickY = e.clientY - rect.top;
 
     let clickedRobotIndex = -1;
+    // Animate shifting platforms/barriers
+    const nowSec = state.lastTime / 1000;
+    obstacles.forEach((obs) => {
+      if (obs.shifting) {
+        obs.x = obs.baseX + Math.sin(nowSec * obs.speed + obs.phase) * obs.ampX;
+        obs.y = obs.baseY + Math.cos(nowSec * obs.speed + obs.phase) * obs.ampY;
+      }
+    });
+
     squad.forEach((robot, index) => {
       const dx = clickX - robot.x;
       const dy = clickY - robot.y;

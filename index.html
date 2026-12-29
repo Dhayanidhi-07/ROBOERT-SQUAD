@@ -20,6 +20,7 @@
         <span id="hudLevelName" class="hud-value">01 // ORBITAL DOCK</span>
       </div>
       <div class="hud-right">
+        <span id="hudTimer" class="hud-fps hidden">TIME: 60s</span>
         <span id="hudObjective" class="hud-fps">OBJ: 0 / 5</span>
         <span id="hudScore" class="hud-fps">SCORE: 0</span>
         <span id="hudFps" class="hud-fps">FPS: 60</span>
@@ -115,6 +116,19 @@
         <nav class="menu-actions" aria-label="Victory Actions">
           <button id="btnNextLevel" class="sci-btn sci-btn--primary" type="button">NEXT SECTOR</button>
           <button id="btnVictoryMenu" class="sci-btn" type="button">MAIN MENU</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- Mission Failed / Time Expired Overlay -->
+    <section id="defeatMenu" class="overlay hidden" aria-label="Mission Failed">
+      <div class="panel menu-panel">
+        <div class="panel-tag">TIME EXPIRED</div>
+        <h2 class="game-title">MISSION <span>FAILED</span></h2>
+        <p id="defeatStats" class="game-subtitle">OBJECTIVE INCOMPLETE</p>
+        <nav class="menu-actions" aria-label="Defeat Actions">
+          <button id="btnRetryLevel" class="sci-btn sci-btn--primary" type="button">RETRY SECTOR</button>
+          <button id="btnDefeatMenu" class="sci-btn" type="button">MAIN MENU</button>
         </nav>
       </div>
     </section>

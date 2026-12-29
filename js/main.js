@@ -20,6 +20,7 @@
   const btnLevels = document.getElementById("btnLevels");
   const btnCloseLevels = document.getElementById("btnCloseLevels");
   const btnBackToMenu = document.getElementById("btnBackToMenu");
+  const squadControls = document.getElementById("squadControls");
 
   const LEVELS = [
     { id: 1, code: "01", name: "ORBITAL DOCK", difficulty: "NORMAL", speed: 220, color: "#00f0ff" },
@@ -45,6 +46,27 @@
     },
   };
 
+  const { AttackerRobot, DefenderRobot, SupportRobot } = window.RobotSquad;
+  const squad = [
+    new AttackerRobot(0, 0),
+    new DefenderRobot(0, 0),
+    new SupportRobot(0, 0),
+  ];
+
+  function layoutSquad() {
+    const cy = state.height * 0.54;
+    const spacing = Math.min(220, state.width * 0.28);
+    const cx = state.width * 0.5;
+    squad.forEach((robot, i) => {
+      const targetX = cx + (i - 1) * spacing;
+      robot.homeX = targetX;
+      robot.homeY = cy;
+      if (robot.state !== "walking") {
+        robot.x = targetX;
+      }
+      robot.y = cy;
+    });
+  }
   function getCurrentLevel() {
     return LEVELS[state.selectedLevelIndex];
   }
@@ -54,6 +76,7 @@
     mainMenu.classList.toggle("hidden", screen !== "menu");
     levelMenu.classList.toggle("hidden", screen !== "levels");
     hud.classList.toggle("hidden", screen !== "playing");
+    squadControls.classList.toggle("hidden", screen !== "playing");
   }
 
   function selectLevel(index) {
@@ -106,6 +129,7 @@
     const { entity } = state;
     entity.x = Math.min(Math.max(entity.x, entity.radius), Math.max(entity.radius, state.width - entity.radius));
     entity.y = Math.min(Math.max(entity.y, entity.radius), Math.max(entity.radius, state.height - entity.radius));
+    layoutSquad();
   }
 
   function update(dt) {
@@ -128,6 +152,8 @@
       entity.y = height - entity.radius;
       entity.vy *= -1;
     }
+
+    squad.forEach((robot) => robot.update(dt, { width, height }));
   }
 
   function render() {
@@ -165,6 +191,10 @@
     ctx.arc(entity.x, entity.y, entity.radius * 0.5, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.fill();
+
+    if (state.screen === "playing") {
+      squad.forEach((robot) => robot.draw(ctx));
+    }
   }
 
   function gameLoop(timestamp) {
@@ -195,6 +225,21 @@
   btnCloseLevels.addEventListener("click", () => setScreen("menu"));
   btnBackToMenu.addEventListener("click", () => setScreen("menu"));
   window.addEventListener("resize", resizeCanvas);
+
+  squadControls.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-anim]");
+    if (!btn) return;
+    const anim = btn.dataset.anim;
+    squad.forEach((robot) => {
+      if (anim === "damage") {
+        robot.takeDamage(28);
+      } else if (anim === "attacking") {
+        robot.setState("attacking", 0.55);
+      } else {
+        robot.setState(anim);
+      }
+    });
+  });
 
   // Initialize
   selectLevel(0);

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ROBERT SQUAD // Sci-Fi Interface</title>
   <link rel="stylesheet" href="css/style.css" />
+  <script defer src="js/robots.js"></script>
   <script defer src="js/main.js"></script>
 </head>
 <body>
@@ -22,6 +23,14 @@
         <button id="btnBackToMenu" class="sci-btn sci-btn--sm" type="button">MENU</button>
       </div>
     </header>
+
+    <!-- Squad Animation Controls -->
+    <div id="squadControls" class="squad-controls hidden" aria-label="Squad Animation Controls">
+      <button class="sci-btn sci-btn--sm" data-anim="idle" type="button">IDLE</button>
+      <button class="sci-btn sci-btn--sm" data-anim="walking" type="button">WALK</button>
+      <button class="sci-btn sci-btn--sm" data-anim="attacking" type="button">ATTACK</button>
+      <button class="sci-btn sci-btn--sm" data-anim="damage" type="button">DAMAGE</button>
+    </div>
 
     <!-- Main Menu Overlay -->
     <section id="mainMenu" class="overlay" aria-label="Main Menu">
